@@ -1,0 +1,57 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: copy-mistral-to-pvc
+  namespace: mistral-demo
+spec:
+  activeDeadlineSeconds: 1800  # 30 minutes de timeout
+  template:
+    spec:
+      containers:
+      - name: copy-model
+        image: minio/mc:latest
+        command: ["/bin/sh"]
+        args:
+        - -c
+        - |
+          export MC_CONFIG_DIR=/tmp/.mc
+          mkdir -p $MC_CONFIG_DIR
+          mc alias set myminio $AWS_S3_ENDPOINT $AWS_ACCESS_KEY_ID $AWS_SECRET_ACCESS_KEY
+          cd /mnt/models
+          mc cp myminio/$AWS_S3_BUCKET/RedHatAI/Mistral-Small-3.1-24B-Instruct-2503-quantized.w4a16/ . --recursive
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: models-s3-bucket-connection
+              key: AWS_ACCESS_KEY_ID
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: models-s3-bucket-connection
+              key: AWS_SECRET_ACCESS_KEY
+        - name: AWS_DEFAULT_REGION
+          valueFrom:
+            secretKeyRef:
+              name: models-s3-bucket-connection
+              key: AWS_DEFAULT_REGION
+        - name: AWS_S3_ENDPOINT
+          valueFrom:
+            secretKeyRef:
+              name: models-s3-bucket-connection
+              key: AWS_S3_ENDPOINT
+        - name: AWS_S3_BUCKET
+          valueFrom:
+            secretKeyRef:
+              name: models-s3-bucket-connection
+              key: AWS_S3_BUCKET
+        - name: MC_CONFIG_DIR
+          value: "/tmp/.mc"
+        volumeMounts:
+        - name: model-storage
+          mountPath: /mnt/models
+      volumes:
+      - name: model-storage
+        persistentVolumeClaim:
+          claimName: mistral-model-pvc
+      restartPolicy: Never
